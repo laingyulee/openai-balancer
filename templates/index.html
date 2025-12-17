@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenAI API 负载均衡器管理</title>
+    <!-- 安全头部已通过Flask中间件添加 -->
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f7f6; color: #333; }
+        .container { max-width: 1200px; margin: auto; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h1, h2 { color: #0056b3; border-bottom: 2px solid #eee; padding-bottom: 10px; margin-top: 20px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { border: 1px solid #ddd; padding: 10px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        .healthy { color: green; font-weight: bold; }
+        .unhealthy { color: red; font-weight: bold; }
+        .cooldown { color: orange; font-weight: bold; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; font-weight: bold; }
+        .form-group input[type="text"], .form-group input[type="number"] {
+            width: calc(100% - 22px); padding: 10px; border: 1px solid #ccc; border-radius: 4px;
+        }
+        .nav {
+            background-color: #0056b3;
+            padding: 0;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        .nav a {
+            color: white;
+            text-decoration: none;
+            margin: 0 15px;
+            padding: 12px 15px;
+            border-radius: 3px;
+            height: 26px;
+            display: flex;
+            align-items: center;
+            line-height: 1;
+            box-sizing: border-box;
+            min-width: fit-content;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        .nav a:hover {
+            background-color: #003d82;
+        }
+        .nav a.active {
+            background-color: #003d82;
+        }
+        .btn { padding: 10px 15px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; margin-right: 5px; }
+        .btn-primary { background-color: #007bff; color: white; }
+        .btn-danger { background-color: #dc3545; color: white; }
+        .btn-warning { background-color: #ffc107; color: #333; }
+        .btn-secondary { background-color: #6c757d; color: white; }
+        .btn-success { background-color: #28a745; color: white; }
+        .btn-success:hover { background-color: #218838; }
+        .btn-danger:hover { background-color: #c82333; }
+        .btn-primary:hover { background-color: #0056b3; }
+        .messages { margin-top: 20px; padding: 10px; border-radius: 4px; }
+        .messages.success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .messages.error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .tooltip { position: relative; display: inline-block; cursor: help; }
+        .tooltip .tooltiptext {
+            visibility: hidden;
+            width: 200px;
+            background-color: #555;
+            color: #fff;
+            text-align: center;
+            border-radius: 6px;
+            padding: 5px 0;
+            position: absolute;
+            z-index: 1;
+            bottom: 125%; /* 上方 */
+            left: 50%;
+            margin-left: -100px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+        .tooltip .tooltiptext::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            margin-left: -5px;
+            border-width: 5px;
+            border-style: solid;
+            border-color: #555 transparent transparent transparent;
+        }
+        .tooltip:hover .tooltiptext {
+            visibility: visible;
+            opacity: 1;
+        }
+        .modal {
+            display: none; /* Hidden by default */
+            position: fixed; /* Stay in place */
+            z-index: 1; /* Sit on top */
+            left: 0;
+            top: 0;
+            width: 100%; /* Full width */
+            height: 100%; /* Full height */
+            overflow: auto; /* Enable scroll if needed */
+            background-color: rgba(0,0,0,0.4); /* Black w/ opacity */
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto; /* 15% from the top and centered */
+            padding: 20px;
+            border: 1px solid #888;
+            width: 80%; /* Could be more or less, depending on screen size */
+            max-width: 500px;
+            border-radius: 8px;
+            position: relative;
+        }
+        .close-button {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+        .close-button:hover,
+        .close-button:focus {
+            color: black;
+            text-decoration: none;
+            cursor: pointer;
+        }
+        #chat-test-area {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 2px solid #eee;
+        }
+        #chat-input-container { display: flex; margin-bottom: 10px; }
+        #chat-input { flex-grow: 1; margin-right: 10px; }
+        #chat-output { background-color: #e9ecef; padding: 10px; border-radius: 4px; min-height: 100px; overflow-y: auto; max-height: 300px; }
+        .chat-container {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            margin-top: 20px;
+            height: 400px;
+            overflow-y: auto;
+            background-color: #f9f9f9;
+        }
+        .chat-message {
+            margin-bottom: 10px;
+            padding: 8px;
+            border-radius: 4px;
+        }
+        .chat-user {
+            background-color: #e3f2fd;
+            text-align: right;
+        }
+        .chat-bot {
+            background-color: #f1f8e9;
+        }
+        .chat-error {
+            background-color: #ffebee;
+            color: #c62828;
+        }
+        .alert {
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+        }
+        .alert-success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .alert-error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .hidden {
+            display: none;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+        }
+        .input-group input {
+            flex: 1;
+        }
+        .password-strength {
+            margin-top: 5px;
+            font-size: 12px;
+        }
+        .strength-weak { color: #dc3545; }
+        .strength-medium { color: #ffc107; }
+        .strength-strong { color: #28a745; }
+        .status-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+            margin-right: 8px;
+        }
+        .status-healthy { background-color: #28a745; }
+        .status-unhealthy { background-color: #dc3545; }
+        .status-cooldown { background-color: #ffc107; }
+    </style>
+</head>
+<body>
+    <div class="nav">
+        <a href="#" class="nav-link active" data-section="api-keys">API密钥管理</a>
+        <a href="#" class="nav-link" data-section="service-keys">服务密钥管理</a>
+        <a href="#" class="nav-link" data-section="chat-test">聊天测试</a>
+        <a href="/docs">API文档</a>
+    </div>
+    <div class="container">
+        <h1>OpenAI API 负载均衡器管理</h1>
+
+        <!-- 警报容器 -->
+        <div id="alert-container"></div>
+        <div id="messages" class="messages" style="display:none;"></div>
+
+        <!-- API密钥管理部分 -->
+        <div id="api-keys-section" class="content-section">
+            <h2>API Key 列表</h2>
+        <button class="btn btn-primary" onclick="openAddModal()">添加新 Key</button>
+        <button class="btn btn-secondary" onclick="testChatCompletion()">测试 Chat Completion</button>
+        <table id="api-keys-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>API Key (短)</th>
+                    <th>API 基础地址</th>
+                    <th>健康状态</th>
+                    <th>连续失败</th>
+                    <th>冷却剩余 (秒)</th>
+                    <th>RPM (当前/限制)</th>
+                    <th>TPM (当前/限制)</th>
+                    <th>每日请求 (当前/限制)</th>
+                    <th>上次使用</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- API Key 数据将在这里动态加载 -->
+            </tbody>
+        </table>
+
+        </div>
+
+        <!-- 服务密钥管理部分 -->
+        <div id="service-keys-section" class="content-section hidden">
+            <h2>服务API密钥管理</h2>
+        <p style="color: #666; margin-bottom: 15px;">管理用于外部访问服务的API密钥。这些密钥用于向外部用户提供的OpenAI API兼容端点。</p>
+        <button class="btn btn-primary" onclick="openServiceKeyModal()">生成新服务密钥</button>
+        <button class="btn btn-secondary" onclick="showServiceKeyInfo()">使用说明</button>
+        <table id="service-keys-table" style="margin-top: 20px;">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>名称</th>
+                    <th>API密钥</th>
+                    <th>创建时间</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <!-- 服务API密钥数据将在这里动态加载 -->
+            </tbody>
+        </table>
+
+        <!-- 服务密钥信息Modal -->
+        <div id="serviceKeyInfoModal" class="modal">
+            <div class="modal-content">
+                <span class="close-button" onclick="closeServiceKeyInfoModal()">&times;</span>
+                <h3>服务API密钥使用说明</h3>
+                <div style="margin: 20px 0;">
+                    <h4>认证方式：</h4>
+                    <p>可以使用以下任一方式在请求头中包含服务API密钥：</p>
+                    <ul>
+                        <li><code>Authorization: Bearer YOUR_SERVICE_API_KEY</code></li>
+                        <li><code>X-API-Key: YOUR_SERVICE_API_KEY</code></li>
+                    </ul>
+
+                    <h4>API端点：</h4>
+                    <ul>
+                        <li><strong>Chat Completions:</strong> <code>POST /v1/chat/completions</code></li>
+                        <li><strong>Models:</strong> <code>GET /v1/models</code></li>
+                    </ul>
+
+                    <h4>示例请求：</h4>
+                    <pre style="background: #f4f4f4; padding: 10px; border-radius: 4px; overflow-x: auto;">curl -X POST "http://localhost:5000/v1/chat/completions" \
+  -H "Authorization: Bearer YOUR_SERVICE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-3.5-turbo",
+    "messages": [
+      {"role": "user", "content": "Hello!"}
+    ]
+  }'</pre>
+                </div>
+                <button class="btn btn-secondary" onclick="closeServiceKeyInfoModal()">关闭</button>
+            </div>
+        </div>
+
+        <!-- 添加/编辑 Key Modal -->
+        <div id="keyModal" class="modal">
+            <div class="modal-content">
+                <span class="close-button" onclick="closeModal()">&times;</span>
+                <h3 id="modalTitle">添加 API Key</h3>
+                <form id="keyForm">
+                    <input type="hidden" id="keyId" name="key_id">
+                    <div class="form-group">
+                        <label for="apiKey">API Key:</label>
+                        <input type="text" id="apiKey" name="api_key" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="rpmLimit" class="tooltip">RPM 限制:
+                            <span class="tooltiptext">每分钟请求数限制。</span>
+                        </label>
+                        <input type="number" id="rpmLimit" name="rpm_limit" value="3000" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="tpmLimit" class="tooltip">TPM 限制:
+                            <span class="tooltiptext">每分钟令牌数限制。</span>
+                        </label>
+                        <input type="number" id="tpmLimit" name="tpm_limit" value="250000" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="dailyLimit" class="tooltip">每日请求限制:
+                            <span class="tooltiptext">每日请求总数限制。</span>
+                        </label>
+                        <input type="number" id="dailyLimit" name="daily_limit" value="5000" min="1" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="baseUrl" class="tooltip">远程 API 基础 URL:
+                            <span class="tooltiptext">API 服务的基础 URL，例如：https://api.openai.com/v1 或自定义代理地址</span>
+                        </label>
+                        <input type="text" id="baseUrl" name="base_url" value="https://api.openai.com/v1" placeholder="https://api.openai.com/v1">
+                    </div>
+                    <button type="submit" class="btn btn-primary">保存</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeModal()">取消</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- 服务密钥Modal -->
+        <div id="serviceKeyModal" class="modal">
+            <div class="modal-content">
+                <span class="close-button" onclick="closeServiceKeyModal()">&times;</span>
+                <h3>生成服务API密钥</h3>
+                <form id="serviceKeyForm">
+                    <div class="form-group">
+                        <label for="serviceKeyName">密钥名称:</label>
+                        <input type="text" id="serviceKeyName" name="name" placeholder="例如：生产环境密钥" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">生成密钥</button>
+                    <button type="button" class="btn btn-secondary" onclick="closeServiceKeyModal()">取消</button>
+                </form>
+            </div>
+        </div>
+
+        </div>
+
+        <!-- 聊天测试部分 -->
+        <div id="chat-test-section" class="content-section hidden">
+            <h2>聊天功能测试</h2>
+
+            <div class="form-group">
+                <label for="chat-message">测试消息:</label>
+                <div class="input-group">
+                    <input type="text" id="chat-message" placeholder="输入测试消息..." value="Hello, how are you?">
+                    <button class="btn btn-primary" onclick="sendChatMessage()">发送</button>
+                    <button class="btn btn-success" onclick="stressTest(10)">压力测试(10条)</button>
+                </div>
+            </div>
+
+            <div class="chat-container" id="chat-output">
+                <!-- 聊天输出将通过JavaScript动态填充 -->
+            </div>
+        </div>
+
+        <!-- 保留原有的简单测试区作为备用 -->
+        <div id="chat-test-area" style="display: none;">
+            <h2>Chat Completion 测试</h2>
+            <div id="chat-input-container">
+                <input type="text" id="chat-input" placeholder="输入你的消息..." />
+                <button class="btn btn-primary" onclick="sendChatRequest()">发送</button>
+            </div>
+            <div id="chat-output"></div>
+        </div>
+
+        <!-- 安全设置部分 -->
+        <div id="settings-section" class="content-section hidden">
+            <h2>安全设置</h2>
+
+            <div class="form-group">
+                <label for="admin-username">管理员用户名:</label>
+                <input type="text" id="admin-username" placeholder="输入管理员用户名">
+            </div>
+
+            <div class="form-group">
+                <label for="admin-password">管理员密码:</label>
+                <input type="password" id="admin-password" placeholder="输入新密码">
+                <div id="password-strength" class="password-strength"></div>
+                <small>密码要求: 至少12位，包含大小写字母、数字和特殊字符</small>
+            </div>
+
+            <div class="form-group">
+                <label for="master-password">主密码 (用于加密API密钥):</label>
+                <input type="password" id="master-password" placeholder="输入主密码">
+                <small>主密码用于加密存储API密钥，请妥善保管</small>
+            </div>
+
+            <button class="btn btn-success" onclick="updateSecuritySettings()">更新安全设置</button>
+            <button class="btn btn-danger" onclick="generateSecurePassword()">生成安全密码</button>
+        </div>
+
+    </div>
+
+    <script>
+        const API_BASE_URL = ''; // Flask will serve from root
+
+        // HTML转义函数，防止XSS攻击
+        function escapeHtml(unsafe) {
+            return unsafe
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // 安全地创建DOM元素
+        function safeCreateElement(tag, text, className = '') {
+            const element = document.createElement(tag);
+            if (text) {
+                element.textContent = text; // 使用textContent而不是innerHTML
+            }
+            if (className) {
+                element.className = className;
+            }
+            return element;
+        }
+
+        // 安全地设置元素内容
+        function safeSetContent(element, content) {
+            if (typeof content === 'string') {
+                element.textContent = content;
+            } else {
+                element.innerHTML = ''; // 清空内容
+                element.appendChild(content);
+            }
+        }
+
+        // 显示警报
+        function showAlert(message, type = 'success') {
+            const alertContainer = document.getElementById('alert-container');
+            const alert = safeCreateElement('div', '', `alert alert-${type}`);
+            alert.textContent = message;
+
+            alertContainer.appendChild(alert);
+
+            // 3秒后自动移除警报
+            setTimeout(() => {
+                if (alert.parentNode) {
+                    alert.parentNode.removeChild(alert);
+                }
+            }, 3000);
+        }
+
+        // 导航切换
+        document.querySelectorAll('.nav-link').forEach(link => {
+            link.addEventListener('click', function(e) {
+                e.preventDefault();
+
+                // 移除所有active类
+                document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+                document.querySelectorAll('.content-section').forEach(s => s.classList.add('hidden'));
+
+                // 添加active类到当前链接
+                this.classList.add('active');
+
+                // 显示对应的部分
+                const sectionId = this.dataset.section + '-section';
+                const section = document.getElementById(sectionId);
+                if (section) {
+                    section.classList.remove('hidden');
+                }
+
+                // 刷新对应的数据
+                if (this.dataset.section === 'api-keys') {
+                    fetchApiKeys();
+                } else if (this.dataset.section === 'service-keys') {
+                    fetchServiceKeys();
+                }
+            });
+        });
+
+        async function fetchApiKeys() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/keys`);
+                const data = await response.json();
+                const tableBody = document.querySelector('#api-keys-table tbody');
+                tableBody.innerHTML = '';
+                if (data.keys && data.keys.length > 0) {
+                    data.keys.forEach(key => {
+                        const row = tableBody.insertRow();
+                        row.insertCell().textContent = key.key_id;
+                        row.insertCell().textContent = key.api_key_short;
+
+                        // 添加API基础URL列
+                        const baseUrlCell = row.insertCell();
+                        // 只显示URL的域名部分，避免显示完整的API密钥
+                        try {
+                            const urlObj = new URL(key.base_url);
+                            baseUrlCell.textContent = `${urlObj.protocol}//${urlObj.host}`;
+                        } catch (e) {
+                            // 如果URL格式不正确，显示完整URL
+                            baseUrlCell.textContent = key.base_url;
+                        }
+                        baseUrlCell.title = key.base_url; // 鼠标悬停显示完整URL
+
+                        const healthCell = row.insertCell();
+                        healthCell.textContent = key.is_healthy ? '健康' : '不健康';
+                        healthCell.className = key.is_healthy ? 'healthy' : (key.cool_down_remaining_sec > 0 ? 'unhealthy cooldown' : 'unhealthy');
+
+                        row.insertCell().textContent = key.failed_attempts;
+                        row.insertCell().textContent = key.cool_down_remaining_sec;
+                        row.insertCell().textContent = `${key.current_rpm}/${key.rpm_limit}`;
+                        row.insertCell().textContent = `${key.current_tpm}/${key.tpm_limit}`;
+                        row.insertCell().textContent = `${key.current_daily_requests}/${key.daily_request_limit}`;
+                        row.insertCell().textContent = key.last_used;
+
+                        const actionsCell = row.insertCell();
+                        const editBtn = document.createElement('button');
+                        editBtn.textContent = '编辑';
+                        editBtn.className = 'btn btn-warning';
+                        editBtn.onclick = () => openEditModal(key);
+                        actionsCell.appendChild(editBtn);
+
+                        const deleteBtn = document.createElement('button');
+                        deleteBtn.textContent = '删除';
+                        deleteBtn.className = 'btn btn-danger';
+                        deleteBtn.onclick = () => deleteApiKey(key.key_id);
+                        actionsCell.appendChild(deleteBtn);
+                    });
+                } else {
+                    const row = tableBody.insertRow();
+                    const cell = row.insertCell();
+                    cell.colSpan = 11;
+                    cell.textContent = '没有配置的 API Keys。';
+                    cell.style.textAlign = 'center';
+                }
+            } catch (error) {
+                console.error('Error fetching API keys:', error);
+                showMessage('danger', '加载 API Keys 失败。请检查后端服务。');
+            }
+        }
+
+        function showMessage(type, text) {
+            const messagesDiv = document.getElementById('messages');
+            messagesDiv.className = `messages ${type}`;
+            messagesDiv.textContent = text;
+            messagesDiv.style.display = 'block';
+            setTimeout(() => {
+                messagesDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        function openAddModal() {
+            document.getElementById('modalTitle').textContent = '添加 API Key';
+            document.getElementById('keyId').value = '';
+            document.getElementById('apiKey').value = '';
+            document.getElementById('apiKey').readOnly = false; // Add new key can edit key value
+            document.getElementById('rpmLimit').value = '3000';
+            document.getElementById('tpmLimit').value = '250000';
+            document.getElementById('dailyLimit').value = '5000';
+            document.getElementById('baseUrl').value = 'https://api.openai.com/v1'; // Default base URL
+            document.getElementById('keyModal').style.display = 'block';
+        }
+
+        function openEditModal(key) {
+            document.getElementById('modalTitle').textContent = `编辑 API Key: ${key.key_id}`;
+            document.getElementById('keyId').value = key.key_id;
+            document.getElementById('apiKey').value = key.api_key_short; // Only show short version
+            document.getElementById('apiKey').readOnly = true; // Cannot edit key itself
+            document.getElementById('rpmLimit').value = key.rpm_limit;
+            document.getElementById('tpmLimit').value = key.tpm_limit;
+            document.getElementById('dailyLimit').value = key.daily_request_limit;
+            // Set base URL if available, otherwise use default
+            document.getElementById('baseUrl').value = key.base_url || 'https://api.openai.com/v1';
+            document.getElementById('keyModal').style.display = 'block';
+        }
+
+        function closeModal() {
+            document.getElementById('keyModal').style.display = 'none';
+        }
+
+        document.getElementById('keyForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const keyId = document.getElementById('keyId').value;
+            const apiKey = document.getElementById('apiKey').value; // For add, this is full key; for edit, this is short string, not actually used
+            const rpmLimit = parseInt(document.getElementById('rpmLimit').value);
+            const tpmLimit = parseInt(document.getElementById('tpmLimit').value);
+            const dailyLimit = parseInt(document.getElementById('dailyLimit').value);
+            const baseUrl = document.getElementById('baseUrl').value.trim(); // Get base URL
+
+            const method = keyId ? 'PUT' : 'POST';
+            const url = keyId ? `${API_BASE_URL}/api/keys/${keyId}` : `${API_BASE_URL}/api/keys`;
+
+            const payload = {
+                api_key: apiKey,
+                rpm_limit: rpmLimit,
+                tpm_limit: tpmLimit,
+                daily_request_limit: dailyLimit
+            };
+
+            // Add base_url only if it's provided
+            if (baseUrl) {
+                payload.base_url = baseUrl;
+            }
+
+            // For editing, only send the limits and base_url, not the (potentially truncated) api_key string
+            if (keyId) {
+                delete payload.api_key;
+            }
+
+            try {
+                const response = await fetch(url, {
+                    method: method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage('success', result.message);
+                    closeModal();
+                    fetchApiKeys(); // Refresh list
+                } else {
+                    showMessage('error', `操作失败: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Error saving API key:', error);
+                showMessage('error', '保存 API Key 失败。');
+            }
+        });
+
+        async function deleteApiKey(keyId) {
+            if (!confirm(`确定要删除 API Key: ${keyId} 吗？`)) {
+                return;
+            }
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/keys/${keyId}`, {
+                    method: 'DELETE'
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage('success', result.message);
+                    fetchApiKeys(); // Refresh list
+                } else {
+                    showMessage('error', `删除失败: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Error deleting API key:', error);
+                showMessage('error', '删除 API Key 失败。');
+            }
+        }
+
+        let chatCompletionInterval;
+
+        function testChatCompletion() {
+            const chatOutput = document.getElementById('chat-output');
+            chatOutput.innerHTML = ''; // Clear previous output
+            const testMessages = [
+                { "role": "user", "content": "法国的首都是哪里？" },
+                { "role": "user", "content": "世界上最高的山峰是哪座？" },
+                { "role": "user", "content": "请用Python写一个冒泡排序算法。" },
+                { "role": "user", "content": "量子力学的基本原理是什么？" },
+                { "role": "user", "content": "讲一个关于猫的笑话。" }
+            ];
+            let currentMessageIndex = 0;
+
+            if (chatCompletionInterval) {
+                clearInterval(chatCompletionInterval);
+            }
+
+            // Simulate sending requests every 2 seconds
+            chatCompletionInterval = setInterval(async () => {
+                if (currentMessageIndex >= testMessages.length) {
+                    // clearInterval(chatCompletionInterval);
+                    // chatOutput.innerHTML += '<p><em>所有测试请求已发送。</em></p>';
+                    // Optionally loop
+                    currentMessageIndex = 0;
+                }
+                const messageContent = testMessages[currentMessageIndex].content;
+                currentMessageIndex++;
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/api/chat`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: "gpt-3.5-turbo",
+                            messages: [{ "role": "user", "content": messageContent }],
+                            temperature: 0.7,
+                            max_tokens: 100
+                        })
+                    });
+                    const result = await response.json();
+                    if (response.ok) {
+                        const apiKeyId = result.__meta__ ? result.__meta__.api_key_id : 'Unknown';
+                        chatOutput.innerHTML += `<p><strong>Request:</strong> "${messageContent.substring(0, 30)}..."<br><strong>Key (${apiKeyId}):</strong> ${result.choices[0].message.content.substring(0, 100)}...</p>`;
+                        chatOutput.scrollTop = chatOutput.scrollHeight; // Scroll to bottom
+                        fetchApiKeys(); // Refresh key usage after each successful call
+                    } else {
+                        chatOutput.innerHTML += `<p style="color:red;"><strong>Error:</strong> ${result.error || '未知错误'}</p>`;
+                        chatOutput.scrollTop = chatOutput.scrollHeight;
+                    }
+                } catch (error) {
+                    chatOutput.innerHTML += `<p style="color:red;"><strong>Network Error:</strong> ${error.message}</p>`;
+                    chatOutput.scrollTop = chatOutput.scrollHeight;
+                }
+            }, 2000); // Send a request every 2 seconds
+        }
+
+        // Enhanced chat function for the new chat interface
+        async function sendChatMessage() {
+            const messageInput = document.getElementById('chat-message');
+            const message = escapeHtml(messageInput.value.trim());
+            const chatOutput = document.getElementById('chat-output');
+
+            if (!message) {
+                showAlert('请输入测试消息', 'error');
+                return;
+            }
+
+            // 显示用户消息
+            const userMsg = safeCreateElement('div', '', 'chat-message chat-user');
+            userMsg.innerHTML = `<strong>You:</strong> ${message}`;
+            chatOutput.appendChild(userMsg);
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: 'gpt-3.5-turbo',
+                        messages: [{ role: 'user', content: message }],
+                        max_tokens: 100
+                    })
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+                    const botMsg = safeCreateElement('div', '', 'chat-message chat-bot');
+                    const apiKeyId = data.__meta__ ? data.__meta__.api_key_id : 'Unknown';
+                    botMsg.innerHTML = `<strong>Bot (${apiKeyId}):</strong> ${escapeHtml(data.choices[0].message.content)}`;
+                    chatOutput.appendChild(botMsg);
+                } else {
+                    const error = await response.json();
+                    const errorMsg = safeCreateElement('div', '', 'chat-message chat-error');
+                    errorMsg.innerHTML = `<strong>Error:</strong> ${escapeHtml(error.error?.message || error.error || '未知错误')}`;
+                    chatOutput.appendChild(errorMsg);
+                }
+            } catch (error) {
+                const errorMsg = safeCreateElement('div', '', 'chat-message chat-error');
+                errorMsg.innerHTML = `<strong>Network Error:</strong> ${escapeHtml(error.message)}`;
+                chatOutput.appendChild(errorMsg);
+            }
+
+            // 滚动到底部
+            chatOutput.scrollTop = chatOutput.scrollHeight;
+
+            // Clear input
+            messageInput.value = '';
+        }
+
+        // Stress test function
+        async function stressTest(numRequests) {
+            const chatOutput = document.getElementById('chat-output');
+            const testMessages = [
+                "Hello, how are you?",
+                "What can you help me with?",
+                "Tell me about artificial intelligence.",
+                "How does a load balancer work?",
+                "Can you explain quantum computing?",
+                "What's the weather like?",
+                "How do I use this API?",
+                "Explain machine learning in simple terms.",
+                "What is OpenAI?",
+                "How to make good tea?"
+            ];
+
+            for (let i = 0; i < numRequests; i++) {
+                const message = testMessages[i % testMessages.length];
+
+                // Show user message
+                const userMsg = safeCreateElement('div', '', 'chat-message chat-user');
+                userMsg.innerHTML = `<strong>You:</strong> ${message}`;
+                chatOutput.appendChild(userMsg);
+
+                try {
+                    const response = await fetch(`${API_BASE_URL}/api/chat`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: 'gpt-3.5-turbo',
+                            messages: [{ role: 'user', content: message }],
+                            max_tokens: 100
+                        })
+                    });
+
+                    if (response.ok) {
+                        const data = await response.json();
+                        const botMsg = safeCreateElement('div', '', 'chat-message chat-bot');
+                        const apiKeyId = data.__meta__ ? data.__meta__.api_key_id : 'Unknown';
+                        botMsg.innerHTML = `<strong>Bot (${apiKeyId}):</strong> ${escapeHtml(data.choices[0].message.content)}`;
+                        chatOutput.appendChild(botMsg);
+                    } else {
+                        const error = await response.json();
+                        const errorMsg = safeCreateElement('div', '', 'chat-message chat-error');
+                        errorMsg.innerHTML = `<strong>Error:</strong> ${escapeHtml(error.error?.message || error.error || '未知错误')}`;
+                        chatOutput.appendChild(errorMsg);
+                    }
+                } catch (error) {
+                    const errorMsg = safeCreateElement('div', '', 'chat-message chat-error');
+                    errorMsg.innerHTML = `<strong>Network Error:</strong> ${escapeHtml(error.message)}`;
+                    chatOutput.appendChild(errorMsg);
+                }
+
+                // 滚动到底部
+                chatOutput.scrollTop = chatOutput.scrollHeight;
+
+                // Wait a bit between requests
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
+        }
+
+        // Send a single chat request from input box (legacy function for compatibility)
+        async function sendChatRequest() {
+            const inputElement = document.getElementById('chat-input');
+            const messageContent = inputElement.value;
+            if (!messageContent.trim()) {
+                alert('请输入消息内容！');
+                return;
+            }
+
+            const chatOutput = document.getElementById('chat-output');
+            chatOutput.innerHTML += `<p><strong>You:</strong> ${escapeHtml(messageContent)}</p>`;
+            chatOutput.scrollTop = chatOutput.scrollHeight;
+            inputElement.value = ''; // Clear input
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/chat`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        model: "gpt-3.5-turbo",
+                        messages: [{ "role": "user", "content": messageContent }],
+                        temperature: 0.7,
+                        max_tokens: 200
+                    })
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    const apiKeyId = result.__meta__ ? result.__meta__.api_key_id : 'Unknown';
+                    chatOutput.innerHTML += `<p><strong>Bot (${apiKeyId}):</strong> ${escapeHtml(result.choices[0].message.content)}</p>`;
+                    chatOutput.scrollTop = chatOutput.scrollHeight;
+                    fetchApiKeys(); // Refresh key usage
+                } else {
+                    chatOutput.innerHTML += `<p style="color:red;"><strong>Error:</strong> ${escapeHtml(result.error || '未知错误')}</p>`;
+                    chatOutput.scrollTop = chatOutput.scrollHeight;
+                }
+            } catch (error) {
+                chatOutput.innerHTML += `<p style="color:red;"><strong>Network Error:</strong> ${escapeHtml(error.message)}</p>`;
+                chatOutput.scrollTop = chatOutput.scrollHeight;
+            }
+        }
+
+
+        // Service API Key Functions
+        async function fetchServiceKeys() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/service-keys`);
+                const data = await response.json();
+                const tableBody = document.querySelector('#service-keys-table tbody');
+                tableBody.innerHTML = '';
+                if (data.keys && data.keys.length > 0) {
+                    data.keys.forEach(key => {
+                        const row = tableBody.insertRow();
+                        row.insertCell().textContent = key.id;
+                        row.insertCell().textContent = key.name;
+
+                        // Show masked API key
+                        const keyCell = row.insertCell();
+                        const maskedKey = key.api_key.substring(0, 7) + '...' + key.api_key.substring(key.api_key.length - 4);
+                        keyCell.textContent = maskedKey;
+                        keyCell.title = key.api_key; // Show full key on hover
+
+                        row.insertCell().textContent = new Date(key.created_at).toLocaleString();
+
+                        const statusCell = row.insertCell();
+                        statusCell.textContent = key.enabled ? '启用' : '禁用';
+                        statusCell.className = key.enabled ? 'healthy' : 'unhealthy';
+
+                        const actionsCell = row.insertCell();
+
+                        // Copy key button
+                        const copyBtn = document.createElement('button');
+                        copyBtn.textContent = '复制';
+                        copyBtn.className = 'btn btn-primary';
+                        copyBtn.onclick = () => copyToClipboard(key.api_key);
+                        actionsCell.appendChild(copyBtn);
+
+                        // Toggle status button
+                        const toggleBtn = document.createElement('button');
+                        toggleBtn.textContent = key.enabled ? '禁用' : '启用';
+                        toggleBtn.className = key.enabled ? 'btn btn-warning' : 'btn btn-primary';
+                        toggleBtn.onclick = () => toggleServiceKey(key.id, !key.enabled);
+                        actionsCell.appendChild(toggleBtn);
+
+                        // Delete button
+                        const deleteBtn = document.createElement('button');
+                        deleteBtn.textContent = '删除';
+                        deleteBtn.className = 'btn btn-danger';
+                        deleteBtn.onclick = () => deleteServiceKey(key.id);
+                        actionsCell.appendChild(deleteBtn);
+                    });
+                } else {
+                    const row = tableBody.insertRow();
+                    const cell = row.insertCell();
+                    cell.colSpan = 6;
+                    cell.textContent = '没有配置的服务API密钥。';
+                    cell.style.textAlign = 'center';
+                }
+            } catch (error) {
+                console.error('Error fetching service keys:', error);
+                showMessage('danger', '加载服务API密钥失败。请检查后端服务。');
+            }
+        }
+
+        function openServiceKeyModal() {
+            document.getElementById('serviceKeyName').value = '';
+            document.getElementById('serviceKeyModal').style.display = 'block';
+        }
+
+        function closeServiceKeyModal() {
+            document.getElementById('serviceKeyModal').style.display = 'none';
+        }
+
+        function showServiceKeyInfo() {
+            document.getElementById('serviceKeyInfoModal').style.display = 'block';
+        }
+
+        function closeServiceKeyInfoModal() {
+            document.getElementById('serviceKeyInfoModal').style.display = 'none';
+        }
+
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showMessage('success', 'API密钥已复制到剪贴板');
+            }, () => {
+                showMessage('error', '复制失败，请手动复制');
+            });
+        }
+
+        document.getElementById('serviceKeyForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const name = document.getElementById('serviceKeyName').value.trim();
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/service-keys`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: name })
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage('success', `服务API密钥已生成: ${result.api_key.substring(0, 7)}...`);
+                    closeServiceKeyModal();
+                    fetchServiceKeys(); // Refresh list
+                } else {
+                    showMessage('error', `生成失败: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Error generating service key:', error);
+                showMessage('error', '生成服务API密钥失败。');
+            }
+        });
+
+        async function toggleServiceKey(keyId, enabled) {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/service-keys/${keyId}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled: enabled })
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage('success', result.message);
+                    fetchServiceKeys(); // Refresh list
+                } else {
+                    showMessage('error', `操作失败: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Error toggling service key:', error);
+                showMessage('error', '操作失败。');
+            }
+        }
+
+        async function deleteServiceKey(keyId) {
+            if (!confirm(`确定要删除这个服务API密钥吗？此操作不可撤销。`)) {
+                return;
+            }
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/service-keys/${keyId}`, {
+                    method: 'DELETE'
+                });
+                const result = await response.json();
+                if (response.ok) {
+                    showMessage('success', result.message);
+                    fetchServiceKeys(); // Refresh list
+                } else {
+                    showMessage('error', `删除失败: ${result.error}`);
+                }
+            } catch (error) {
+                console.error('Error deleting service key:', error);
+                showMessage('error', '删除服务API密钥失败。');
+            }
+        }
+
+        // Security settings functions
+        function checkPasswordStrength(password) {
+            const strengthDiv = document.getElementById('password-strength');
+            let strength = 0;
+            let message = '';
+
+            if (password.length >= 12) strength++;
+            if (/[a-z]/.test(password)) strength++;
+            if (/[A-Z]/.test(password)) strength++;
+            if (/\d/.test(password)) strength++;
+            if (/[!@#$%^&*(),.?":{}|<>]/.test(password)) strength++;
+
+            if (strength < 3) {
+                message = '<span class="strength-weak">密码强度: 弱</span>';
+            } else if (strength < 5) {
+                message = '<span class="strength-medium">密码强度: 中等</span>';
+            } else {
+                message = '<span class="strength-strong">密码强度: 强</span>';
+            }
+
+            strengthDiv.innerHTML = message;
+        }
+
+        // 密码输入事件监听
+        document.getElementById('admin-password').addEventListener('input', function() {
+            checkPasswordStrength(this.value);
+        });
+
+        function generateSecurePassword() {
+            const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*';
+            let password = '';
+            for (let i = 0; i < 16; i++) {
+                password += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+
+            document.getElementById('admin-password').value = password;
+            checkPasswordStrength(password);
+            showAlert('已生成安全密码，请记录并保存', 'success');
+        }
+
+        async function updateSecuritySettings() {
+            const username = document.getElementById('admin-username').value.trim();
+            const password = document.getElementById('admin-password').value;
+            const masterPassword = document.getElementById('master-password').value;
+
+            if (!username || !password) {
+                showAlert('请填写用户名和密码', 'error');
+                return;
+            }
+
+            // 验证密码强度
+            let errors = [];
+            if (password.length < 12) errors.push('密码长度至少12位');
+            if (!/[A-Z]/.test(password)) errors.push('密码必须包含大写字母');
+            if (!/[a-z]/.test(password)) errors.push('密码必须包含小写字母');
+            if (!/\d/.test(password)) errors.push('密码必须包含数字');
+            if (!/[!@#$%^&*(),.?":{}|<>]/.test(password)) errors.push('密码必须包含特殊字符');
+
+            if (errors.length > 0) {
+                showAlert('密码不符合要求: ' + errors.join(', '), 'error');
+                return;
+            }
+
+            // This is a placeholder - actual security settings would require backend implementation
+            showAlert('安全设置更新功能待实现', 'success');
+        }
+
+        // Initial fetch and refresh every 5 seconds
+        fetchApiKeys();
+        fetchServiceKeys();
+        setInterval(fetchApiKeys, 5000); // Refresh every 5 seconds
+        setInterval(fetchServiceKeys, 10000); // Refresh service keys every 10 seconds
+
+        // Set default active section
+        document.querySelector('.nav-link[data-section="api-keys"]').classList.add('active');
+    </script>
+</body>
+</html>

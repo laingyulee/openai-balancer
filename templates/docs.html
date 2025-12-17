@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API 文档 - OpenAI API 负载均衡器</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f7f6;
+            color: #333;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: auto;
+            background: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1, h2, h3 {
+            color: #0056b3;
+            border-bottom: 2px solid #eee;
+            padding-bottom: 10px;
+            margin-top: 20px;
+        }
+        h1 { margin-top: 0; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            margin-bottom: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        code {
+            background-color: #f4f4f4;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+        pre {
+            background-color: #f4f4f4;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+            margin: 10px 0;
+        }
+        .nav {
+            background-color: #0056b3;
+            padding: 0;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+        .nav a {
+            color: white;
+            text-decoration: none;
+            margin: 0 15px;
+            padding: 12px 15px;
+            border-radius: 3px;
+            height: 26px;
+            display: flex;
+            align-items: center;
+            line-height: 1;
+            box-sizing: border-box;
+            min-width: fit-content;
+            font-size: 16px;
+            transition: background-color 0.3s;
+        }
+        .nav a:hover {
+            background-color: #003d82;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #eee;
+            border-radius: 5px;
+        }
+        .auth-section {
+            background-color: #fff3cd;
+            border-color: #ffeaa7;
+        }
+        .endpoint-section {
+            background-color: #d1ecf1;
+            border-color: #bee5eb;
+        }
+        .example-section {
+            background-color: #d4edda;
+            border-color: #c3e6cb;
+        }
+        .warning {
+            background-color: #f8d7da;
+            border: 1px solid #f5c6cb;
+            color: #721c24;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="nav">
+        <a href="/">管理界面</a>
+        <a href="/docs">API文档</a>
+    </div>
+    <div class="container">
+
+        <h1>OpenAI API 负载均衡器 - API 文档</h1>
+
+        <div class="section auth-section">
+            <h2>认证方式</h2>
+            <p>本服务支持以下两种API密钥认证方式：</p>
+            <ol>
+                <li><strong>Bearer Token</strong>: 在请求头中使用 <code>Authorization: Bearer YOUR_API_KEY</code></li>
+                <li><strong>API Key Header</strong>: 在请求头中使用 <code>X-API-Key: YOUR_API_KEY</code></li>
+            </ol>
+            <p>API密钥在服务启动时自动生成或可通过环境变量 <code>SERVICE_API_KEY</code> 配置。</p>
+        </div>
+
+        <div class="section endpoint-section">
+            <h2>API 端点</h2>
+
+            <h3>OpenAI API 兼容端点</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>方法</th>
+                        <th>端点</th>
+                        <th>描述</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>POST</td>
+                        <td><code>/v1/chat/completions</code></td>
+                        <td>标准OpenAI聊天完成端点，支持完整的请求参数（包括stream流式）</td>
+                    </tr>
+                    <tr>
+                        <td>GET</td>
+                        <td><code>/v1/models</code></td>
+                        <td>获取可用模型列表</td>
+                    </tr>
+                    <tr>
+                        <td>POST</td>
+                        <td><code>/api/chat</code></td>
+                        <td>管理界面测试端点，支持流式响应</td>
+                    </tr>
+                </tbody>
+            </table>
+
+        </div>
+
+        <div class="section example-section">
+            <h2>使用示例</h2>
+
+            <h3>1. Chat Completions (OpenAI API 格式)</h3>
+            <pre>curl -X POST "http://localhost:5000/v1/chat/completions" \
+  -H "Authorization: Bearer YOUR_SERVICE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-3.5-turbo",
+    "messages": [
+      {"role": "user", "content": "Hello!"}
+    ]
+  }'</pre>
+
+            <h3>2. 获取模型列表</h3>
+            <pre>curl -X GET "http://localhost:5000/v1/models" \
+  -H "Authorization: Bearer YOUR_SERVICE_API_KEY"</pre>
+
+            <h3>3. 使用Python OpenAI SDK</h3>
+            <pre>import openai
+
+# 配置OpenAI客户端使用负载均衡器
+openai.base_url = "http://localhost:5000/v1"
+openai.api_key = "YOUR_SERVICE_API_KEY"  # 使用服务API密钥
+
+# 现在可以像使用OpenAI API一样使用
+response = openai.chat.completions.create(
+  model="gpt-3.5-turbo",
+  messages=[
+    {"role": "user", "content": "Hello!"}
+  ]
+)
+print(response.choices[0].message.content)</pre>
+
+            <h3>4. 使用JavaScript/Node.js OpenAI SDK</h3>
+            <pre>import OpenAI from 'openai';
+
+const openai = new OpenAI({
+  baseURL: 'http://localhost:5000/v1',
+  apiKey: 'YOUR_SERVICE_API_KEY'  // 使用服务API密钥
+});
+
+const response = await openai.chat.completions.create({
+  model: 'gpt-3.5-turbo',
+  messages: [
+    { role: 'user', content: 'Hello!' }
+  ],
+});
+
+console.log(response.choices[0].message.content);</pre>
+        </div>
+
+        <div class="section">
+            <h2>请求参数</h2>
+            <h3>Chat Completions 参数</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>参数</th>
+                        <th>类型</th>
+                        <th>默认值</th>
+                        <th>描述</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>model</code></td>
+                        <td>string</td>
+                        <td>"gpt-3.5-turbo"</td>
+                        <td>要使用的模型</td>
+                    </tr>
+                    <tr>
+                        <td><code>messages</code></td>
+                        <td>array</td>
+                        <td>必需</td>
+                        <td>聊天消息数组</td>
+                    </tr>
+                    <tr>
+                        <td><code>temperature</code></td>
+                        <td>number</td>
+                        <td>0.7</td>
+                        <td>控制响应的随机性</td>
+                    </tr>
+                    <tr>
+                        <td><code>max_tokens</code></td>
+                        <td>integer</td>
+                        <td>null</td>
+                        <td>生成的最大token数</td>
+                    </tr>
+                    <tr>
+                        <td><code>top_p</code></td>
+                        <td>number</td>
+                        <td>1.0</td>
+                        <td>核采样参数</td>
+                    </tr>
+                    <tr>
+                        <td><code>stream</code></td>
+                        <td>boolean</td>
+                        <td>false</td>
+                        <td>是否启用流式响应 (支持SSE格式)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="section example-section">
+            <h2>流式响应示例</h2>
+            <h3>1. 使用 cURL 进行流式请求</h3>
+            <pre>curl -X POST "http://localhost:5000/v1/chat/completions" \
+  -H "Authorization: Bearer YOUR_SERVICE_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "gpt-3.5-turbo",
+    "messages": [
+      {"role": "user", "content": "请介绍一下人工智能"}
+    ],
+    "stream": true
+  }'</pre>
+
+            <h3>2. 在 Python 中处理流式响应</h3>
+            <pre>import requests
+import json
+import sseclient
+
+url = "http://localhost:5000/v1/chat/completions"
+headers = {
+    "Authorization": "Bearer YOUR_SERVICE_API_KEY",
+    "Content-Type": "application/json"
+}
+data = {
+    "model": "gpt-3.5-turbo",
+    "messages": [
+        {"role": "user", "content": "请介绍一下人工智能"}
+    ],
+    "stream": True
+}
+
+response = requests.post(url, headers=headers, json=data, stream=True)
+client = sseclient.SSEClient(response)
+
+for event in client.events():
+    if event.data != "[DONE]":
+        chunk = json.loads(event.data)
+        if 'choices' in chunk and len(chunk['choices']) > 0:
+            delta = chunk['choices'][0].get('delta', {})
+            if 'content' in delta:
+                content = delta['content']
+                print(content, end='', flush=True)</pre>
+
+            <h3>3. 在 JavaScript 中处理流式响应</h3>
+            <pre>async function streamChatCompletion() {
+  const response = await fetch('http://localhost:5000/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer YOUR_SERVICE_API_KEY',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      'model': 'gpt-3.5-turbo',
+      'messages': [
+        {'role': 'user', 'content': '请介绍一下人工智能'}
+      ],
+      'stream': true
+    })
+  });
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    const chunk = decoder.decode(value);
+    const lines = chunk.split('\n');
+    for (const line of lines) {
+      if (line.startsWith('data: ')) {
+        const data = line.slice(6);
+        if (data && data !== '[DONE]') {
+          const parsed = JSON.parse(data);
+          if (parsed.choices && parsed.choices[0].delta?.content) {
+            process.stdout.write(parsed.choices[0].delta.content);
+          }
+        }
+      }
+    }
+  }
+}</pre>
+        </div>
+
+        <div class="section">
+            <h2>错误处理</h2>
+            <p>所有API端点在遇到错误时都会返回适当的HTTP状态码和错误信息JSON对象：</p>
+            <ul>
+                <li><code>400 Bad Request</code> - 请求参数错误</li>
+                <li><code>401 Unauthorized</code> - 认证失败（缺少API密钥或API密钥无效）</li>
+                <li><code>404 Not Found</code> - 资源不存在</li>
+                <li><code>500 Internal Server Error</code> - 服务器内部错误</li>
+            </ul>
+        </div>
+
+
+    </div>
+</body>
+</html>

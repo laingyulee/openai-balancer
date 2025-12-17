@@ -1,0 +1,19 @@
+# 核心依赖
+flask==3.1.2
+flask-cors==6.0.2
+flask-httpauth==4.8.0
+openai==2.11.0
+pydantic==2.12.5
+gunicorn==22.0.0
+psutil==5.9.8
+python-dotenv==1.0.0
+
+# 安全依赖
+cryptography==41.0.7
+bcrypt==4.1.2
+passlib[bcrypt]==1.7.4
+validators==0.22.0
+bleach==6.1.0
+
+# 可选的HTTPS支持
+pyopenssl==23.3.0

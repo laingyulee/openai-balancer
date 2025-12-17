@@ -1,0 +1,10 @@
+[
+    {
+        "id": "9fbbb8a6-d79d-4d5c-a0c5-61ad58d126da",
+        "api_key": "test_key_12345",
+        "base_url": "https://updated-api.example.com",
+        "rpm_limit": 2000,
+        "tpm_limit": 200000,
+        "daily_request_limit": 4000
+    }
+]

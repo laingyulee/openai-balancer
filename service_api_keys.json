@@ -1,0 +1,16 @@
+[
+    {
+        "id": "a79de62f-ee74-4eb7-b009-cafbe75315c5",
+        "api_key": "sk-lrnYjN86psYbSb_DHzB43qqlzLNbKSURNpOMBGT9_cw",
+        "name": "Default Service API Key",
+        "created_at": "2025-12-17T11:25:13.917958",
+        "enabled": true
+    },
+    {
+        "id": "4a8f0b52-f87c-457a-9b51-f9e5498e83a8",
+        "api_key": "sk-L5YfrX-iUpFgL8JDaTrvhpN1aRlP7vbPh9YzyKuX96E",
+        "name": "Safety Key",
+        "created_at": "2025-12-17T12:05:19.416288",
+        "enabled": true
+    }
+]
