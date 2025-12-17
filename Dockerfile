@@ -1,5 +1,5 @@
 # 使用官方的 Python 镜像作为基础
-FROM python:3.11-slim
+FROM python:3.10-slim
 
 # 设置环境变量
 ENV PYTHONDONTWRITEBYTECODE=1 \
